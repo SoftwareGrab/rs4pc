@@ -905,8 +905,17 @@ export const App: React.FC = () => {
           <div className="action-group">
             <span>
               <strong>{activePlayer.name}</strong> stellt auf (Ecke{' '}
-              {activePlayer.corner}): Wrestler links/rechts wählen & auf grünes
-              Feld klicken.
+              {activePlayer.corner}
+              {selectedWrestlerId &&
+              state.wrestlers[selectedWrestlerId]?.ownerPlayerId ===
+                activePlayer.id
+                ? ` · Gewählt: ${
+                    WRESTLER_DEFINITIONS[
+                      state.wrestlers[selectedWrestlerId].definitionId
+                    ].name
+                  }`
+                : ''}
+              ): Wrestler im Roster wählen & auf grünes Feld klicken.
             </span>
             <button
               type="button"
@@ -914,7 +923,15 @@ export const App: React.FC = () => {
               onClick={() =>
                 runEngine((draft) => {
                   finishDeployment(draft, activePlayer.id);
-                  setSelectedWrestlerId(null);
+                  if (draft.phase === 'DEPLOYMENT' && draft.activePlayerId) {
+                    const nextW = Object.values(draft.wrestlers).find(
+                      (w) =>
+                        w.ownerPlayerId === draft.activePlayerId && !w.inRing
+                    );
+                    setSelectedWrestlerId(nextW?.instanceId ?? null);
+                  } else {
+                    setSelectedWrestlerId(null);
+                  }
                 })
               }
             >
