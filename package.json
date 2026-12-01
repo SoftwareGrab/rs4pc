@@ -10,7 +10,8 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev:server": "npm run dev --workspace=@rumbleslam/server"
+    "dev:server": "npm run dev --workspace=@rumbleslam/server",
+    "dev:web": "npm run dev --workspace=@rumbleslam/web"
   },
   "engines": {
     "node": ">=20.0.0"
