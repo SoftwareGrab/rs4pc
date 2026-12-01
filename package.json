@@ -1,0 +1,18 @@
+{
+  "name": "rumbleslam-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "RUMBLESLAM V2.0 Digital Edition - Shared Engine, Multiplayer Backend, AI & Web Client",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev:server": "npm run dev --workspace=@rumbleslam/server"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

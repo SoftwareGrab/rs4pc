@@ -1,0 +1,53 @@
+{
+  "id": "halfling-brawler",
+  "name": "Halfling Brawler",
+  "rank": "rookie",
+  "casino": "Kaiser's Palace",
+  "team": "Heavy Pounders",
+  "doshCostK": 150,
+  "imageUrl": "/assets/wrestlers/halfling-brawler.png",
+  "stats": {
+    "att": { "copper": 1, "modifier": 1 },
+    "def": { "silver": 1 },
+    "grp": { "copper": 1 },
+    "dex": { "silver": 2 },
+    "mp": 4,
+    "ap": 5,
+    "stamina": 5
+  },
+  "additionalStats": {
+    "weight": 1,
+    "throwDistance": 2
+  },
+  "abilities": [
+    {
+      "id": "flying-headbutt",
+      "name": "Flying Headbutt",
+      "category": "rope",
+      "apCost": 2,
+      "attDice": { "silver": 2 },
+      "damage": 2,
+      "keywords": [{ "type": "ROCKET" }]
+    },
+    {
+      "id": "half-fling",
+      "name": "Half-Fling",
+      "category": "turnbuckle",
+      "apCost": 3,
+      "attDice": { "silver": 2, "copper": 1 },
+      "damage": 2,
+      "range": 6,
+      "keywords": [{ "type": "SHOVE", "distance": 2 }]
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Dynamo",
+    "apCost": 1,
+    "isHeel": false,
+    "description": "This wrestler receives 1 (+AP) counter and 1 (+MP) counter.",
+    "effects": [
+      { "kind": "addCounter", "counter": "+AP", "count": 1, "target": "self" },
+      { "kind": "addCounter", "counter": "+MP", "count": 1, "target": "self" }
+    ]
+  }
+}

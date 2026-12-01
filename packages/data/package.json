@@ -1,0 +1,10 @@
+{
+  "name": "@rumbleslam/data",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./ring.json": "./ring.json",
+    "./dice.json": "./dice.json",
+    "./wrestlers/*": "./wrestlers/*"
+  }
+}

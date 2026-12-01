@@ -1,0 +1,84 @@
+{
+  "id": "goblin-brawler",
+  "name": "Goblin Brawler",
+  "rank": "rookie",
+  "casino": "Rolling Bones",
+  "team": "The Green Bruisers",
+  "doshCostK": 150,
+  "imageUrl": "/assets/wrestlers/goblin-brawler.png",
+  "stats": {
+    "att": { "copper": 2 },
+    "def": { "copper": 1 },
+    "grp": { "copper": 1 },
+    "dex": { "copper": 3 },
+    "mp": 5,
+    "ap": 5,
+    "stamina": 4
+  },
+  "additionalStats": {
+    "weight": 1,
+    "throwDistance": 2
+  },
+  "abilities": [
+    {
+      "id": "pin-missile",
+      "name": "Pin Missile",
+      "category": "rope",
+      "apCost": 2,
+      "attDice": { "silver": 2, "modifier": 1 },
+      "damage": 2,
+      "keywords": [{ "type": "ROCKET" }],
+      "effects": [{ "kind": "selfDamageOnMiss", "damage": 1 }],
+      "description": "If this attack fails to hit, this wrestler takes 1DMG."
+    },
+    {
+      "id": "green-eagle",
+      "name": "Green Eagle",
+      "category": "turnbuckle",
+      "apCost": 3,
+      "attDice": { "copper": 4 },
+      "damage": 3,
+      "range": 6
+    },
+    {
+      "id": "antagonise",
+      "name": "Antagonise",
+      "category": "active",
+      "apCost": 1,
+      "range": 3,
+      "effects": [
+        {
+          "kind": "rangedRollEffect",
+          "range": 3,
+          "rollDice": { "copper": 1 },
+          "minSuccessTotal": 1,
+          "effectsOnSuccess": [
+            { "kind": "addCounter", "counter": "-AP", "count": 1, "target": "target" },
+            {
+              "kind": "modifyNumericStat",
+              "stat": "attBonus",
+              "delta": 1,
+              "target": "target",
+              "duration": "untilEndOfNextActivation"
+            }
+          ]
+        }
+      ],
+      "description": "Pick an enemy wrestler within 3 squares and roll 1C. On a 1+ that wrestler receives 1(-AP) counter and +1ATT until the end of their next activation."
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Fight or Fight",
+    "apCost": 1,
+    "isHeel": true,
+    "description": "This wrestler's ATT becomes 1G+1 until the end of its next activation.",
+    "effects": [
+      {
+        "kind": "overrideStatDice",
+        "stat": "att",
+        "dice": { "gold": 1, "modifier": 1 },
+        "duration": "untilEndOfNextActivation"
+      }
+    ]
+  }
+}

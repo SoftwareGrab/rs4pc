@@ -1,0 +1,68 @@
+{
+  "id": "ogre-bully",
+  "name": "Ogre Bully",
+  "rank": "rookie",
+  "casino": "Kaiser's Palace",
+  "team": "Heavy Pounders",
+  "doshCostK": 275,
+  "imageUrl": "/assets/wrestlers/ogre-bully.png",
+  "stats": {
+    "att": { "gold": 1, "silver": 1, "modifier": 1 },
+    "def": { "silver": 3 },
+    "grp": { "gold": 1, "silver": 1 },
+    "dex": { "copper": 2 },
+    "mp": 3,
+    "ap": 3,
+    "stamina": 10
+  },
+  "additionalStats": {
+    "weight": 3,
+    "throwDistance": 5
+  },
+  "abilities": [
+    {
+      "id": "choke-slam",
+      "name": "Choke Slam",
+      "category": "grapple",
+      "apCost": 2,
+      "attDice": { "gold": 1, "silver": 1 },
+      "damage": 2,
+      "keywords": [{ "type": "KNOCKDOWN" }]
+    },
+    {
+      "id": "bulldoze",
+      "name": "Bulldoze",
+      "category": "rope",
+      "apCost": 2,
+      "attDice": { "gold": 1, "silver": 1, "copper": 1 },
+      "damage": 2,
+      "keywords": [{ "type": "DAZED" }]
+    },
+    {
+      "id": "belly-bomb-bonanza",
+      "name": "Belly Bomb Bonanza!",
+      "category": "turnbuckle",
+      "apCost": 3,
+      "attDice": { "gold": 2 },
+      "damage": 4,
+      "range": 5,
+      "keywords": [{ "type": "DEVASTATING" }]
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Getting Bloody",
+    "apCost": 2,
+    "isHeel": false,
+    "description": "Put 3 Copper dice on this wrestler's card. Until the end of the round, any time a friendly wrestler makes a roll, you may add 1 of these dice to that roll.",
+    "effects": [
+      {
+        "kind": "createBonusDicePool",
+        "dieType": "copper",
+        "count": 3,
+        "usableBy": "allFriendly",
+        "maxPerRoll": 1,
+        "duration": "untilEndOfRound"
+      }
+    ]
+  }
+}

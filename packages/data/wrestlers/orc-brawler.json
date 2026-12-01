@@ -1,0 +1,80 @@
+{
+  "id": "orc-brawler",
+  "name": "Orc Brawler",
+  "rank": "rookie",
+  "casino": "Rolling Bones",
+  "team": "The Green Bruisers",
+  "doshCostK": 200,
+  "imageUrl": "/assets/wrestlers/orc-brawler.png",
+  "stats": {
+    "att": { "silver": 2, "copper": 1 },
+    "def": { "silver": 1, "copper": 1 },
+    "grp": { "copper": 2 },
+    "dex": { "copper": 2 },
+    "mp": 4,
+    "ap": 4,
+    "stamina": 8
+  },
+  "additionalStats": {
+    "weight": 2,
+    "throwDistance": 4
+  },
+  "abilities": [
+    {
+      "id": "running-headbutt",
+      "name": "Running Headbutt",
+      "category": "rope",
+      "apCost": 2,
+      "attDice": { "copper": 3, "modifier": 1 },
+      "damage": 1,
+      "keywords": [{ "type": "DAZED" }]
+    },
+    {
+      "id": "da-splat",
+      "name": "Da Splat",
+      "category": "turnbuckle",
+      "apCost": 2,
+      "attDice": { "silver": 3 },
+      "damage": 2,
+      "range": 5,
+      "keywords": [{ "type": "KNOCKDOWN" }]
+    },
+    {
+      "id": "da-boss",
+      "name": "Da Boss",
+      "category": "active",
+      "apCost": 1,
+      "effects": [
+        {
+          "kind": "autoLiftAndThrowFriendly",
+          "allowedWeights": [1, 2],
+          "throwApCost": 0
+        }
+      ],
+      "description": "Automatically Lift a friendly WEIGHT 1 or WEIGHT 2 wrestler and immediately Throw them for 0AP."
+    },
+    {
+      "id": "to-waaaar",
+      "name": "To Waaaar!",
+      "category": "passive",
+      "effects": [
+        {
+          "kind": "damageAdjacentDuringRopeMove",
+          "damage": 1,
+          "ignoreTarget": true,
+          "affectsFriendly": true
+        }
+      ],
+      "description": "When using Rope Attacks and Rope Abilities, any wrestler (friendly or enemy) in base contact during movement (aside from the target) takes 1 DMG."
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Oi! Get Movin'!",
+    "apCost": 2,
+    "isHeel": false,
+    "description": "All friendly wrestlers gain 1 (+MP) counter.",
+    "effects": [
+      { "kind": "addCounter", "counter": "+MP", "count": 1, "target": "allFriendly" }
+    ]
+  }
+}

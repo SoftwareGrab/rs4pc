@@ -1,0 +1,52 @@
+{
+  "id": "human-grappler",
+  "name": "Human Grappler",
+  "rank": "rookie",
+  "casino": "Kaiser's Palace",
+  "team": "Heavy Pounders",
+  "doshCostK": 200,
+  "imageUrl": "/assets/wrestlers/human-grappler.png",
+  "stats": {
+    "att": { "silver": 1 },
+    "def": { "silver": 2 },
+    "grp": { "silver": 1, "copper": 1, "modifier": 1 },
+    "dex": { "silver": 1, "copper": 1 },
+    "mp": 4,
+    "ap": 4,
+    "stamina": 7
+  },
+  "additionalStats": {
+    "weight": 2,
+    "throwDistance": 4
+  },
+  "abilities": [
+    {
+      "id": "leg-lock",
+      "name": "Leg Lock",
+      "category": "grapple",
+      "apCost": 2,
+      "attDice": { "silver": 1, "copper": 1, "modifier": 1 },
+      "damage": 1,
+      "keywords": [{ "type": "AP_MOD", "value": -2 }]
+    },
+    {
+      "id": "450-splash",
+      "name": "450 Splash",
+      "category": "turnbuckle",
+      "apCost": 3,
+      "attDice": { "silver": 3 },
+      "damage": 3,
+      "range": 5,
+      "keywords": [{ "type": "DEVASTATING" }]
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Follow My Lead",
+    "apCost": 1,
+    "isHeel": false,
+    "description": "One friendly wrestler gains 1 (+AP) counter.",
+    "effects": [
+      { "kind": "addCounter", "counter": "+AP", "count": 1, "target": "singleFriendly" }
+    ]
+  }
+}

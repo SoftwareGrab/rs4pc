@@ -1,0 +1,82 @@
+{
+  "id": "goblin-grappler",
+  "name": "Goblin Grappler",
+  "rank": "rookie",
+  "casino": "Rolling Bones",
+  "team": "The Green Bruisers",
+  "doshCostK": 150,
+  "imageUrl": "/assets/wrestlers/goblin-grappler.png",
+  "stats": {
+    "att": { "copper": 1 },
+    "def": { "copper": 1 },
+    "grp": { "copper": 2 },
+    "dex": { "copper": 3 },
+    "mp": 5,
+    "ap": 5,
+    "stamina": 4
+  },
+  "additionalStats": {
+    "weight": 1,
+    "throwDistance": 2
+  },
+  "abilities": [
+    {
+      "id": "armbar",
+      "name": "Armbar",
+      "category": "grapple",
+      "apCost": 1,
+      "attDice": { "copper": 2 },
+      "damage": 1,
+      "keywords": [{ "type": "AP_MOD", "value": -1 }]
+    },
+    {
+      "id": "snot-drop",
+      "name": "Snot Drop",
+      "category": "turnbuckle",
+      "apCost": 2,
+      "attDice": { "copper": 3 },
+      "damage": 2,
+      "range": 5
+    },
+    {
+      "id": "antagonise",
+      "name": "Antagonise",
+      "category": "active",
+      "apCost": 1,
+      "range": 3,
+      "effects": [
+        {
+          "kind": "rangedRollEffect",
+          "range": 3,
+          "rollDice": { "copper": 1 },
+          "minSuccessTotal": 1,
+          "effectsOnSuccess": [
+            { "kind": "addCounter", "counter": "-AP", "count": 1, "target": "target" },
+            {
+              "kind": "modifyNumericStat",
+              "stat": "attBonus",
+              "delta": 1,
+              "target": "target",
+              "duration": "untilEndOfNextActivation"
+            }
+          ]
+        }
+      ],
+      "description": "Pick an enemy wrestler within 3 squares and roll 1C. On a 1+ that wrestler receives 1(-AP) counter and +1ATT until the end of their next activation."
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Strong Arm",
+    "apCost": 1,
+    "isHeel": true,
+    "description": "This wrestler's THROW becomes 6 until the end of his next activation.",
+    "effects": [
+      {
+        "kind": "overrideNumericStat",
+        "stat": "throw",
+        "value": 6,
+        "duration": "untilEndOfNextActivation"
+      }
+    ]
+  }
+}

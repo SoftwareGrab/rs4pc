@@ -1,0 +1,77 @@
+{
+  "id": "orc-grappler",
+  "name": "Orc Grappler",
+  "rank": "rookie",
+  "casino": "Rolling Bones",
+  "team": "The Green Bruisers",
+  "doshCostK": 200,
+  "imageUrl": "/assets/wrestlers/orc-grappler.png",
+  "stats": {
+    "att": { "copper": 2 },
+    "def": { "silver": 1, "copper": 1 },
+    "grp": { "silver": 2, "copper": 1 },
+    "dex": { "copper": 2 },
+    "mp": 4,
+    "ap": 4,
+    "stamina": 8
+  },
+  "additionalStats": {
+    "weight": 2,
+    "throwDistance": 4
+  },
+  "abilities": [
+    {
+      "id": "headlock",
+      "name": "Headlock",
+      "category": "grapple",
+      "apCost": 1,
+      "attDice": { "silver": 2, "copper": 1 },
+      "damage": 0,
+      "effects": [
+        {
+          "kind": "setDefZeroAgainstBrawl",
+          "duration": "whileInBaseContact"
+        }
+      ],
+      "description": "The target wrestler has a DEF of 0 against any Brawl attacks until either it or this wrestler moves out of base contact."
+    },
+    {
+      "id": "jaw-dropper",
+      "name": "Jaw Dropper",
+      "category": "turnbuckle",
+      "apCost": 3,
+      "attDice": { "silver": 3, "modifier": 1 },
+      "damage": 3,
+      "range": 5,
+      "keywords": [{ "type": "DAZED" }]
+    },
+    {
+      "id": "da-boss",
+      "name": "Da Boss",
+      "category": "active",
+      "apCost": 1,
+      "effects": [
+        {
+          "kind": "autoLiftAndThrowFriendly",
+          "allowedWeights": [1, 2],
+          "throwApCost": 0
+        }
+      ],
+      "description": "Automatically Lift a friendly WEIGHT 1 or WEIGHT 2 wrestler and immediately Throw them for 0AP."
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Iron Grip",
+    "apCost": 1,
+    "isHeel": false,
+    "description": "This wrestler's GRP becomes 3S+1 until the end of its next activation.",
+    "effects": [
+      {
+        "kind": "overrideStatDice",
+        "stat": "grp",
+        "dice": { "silver": 3, "modifier": 1 },
+        "duration": "untilEndOfNextActivation"
+      }
+    ]
+  }
+}

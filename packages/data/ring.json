@@ -1,0 +1,11 @@
+{
+  "width": 12,
+  "height": 12,
+  "deploymentRangeFromTurnbuckle": 5,
+  "turnbuckles": [
+    { "corner": "top-left", "position": { "x": 1, "y": 1 } },
+    { "corner": "top-right", "position": { "x": 12, "y": 1 } },
+    { "corner": "bottom-left", "position": { "x": 1, "y": 12 } },
+    { "corner": "bottom-right", "position": { "x": 12, "y": 12 } }
+  ]
+}

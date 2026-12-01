@@ -1,0 +1,6 @@
+{
+  "copper": [0, 0, 0, 1, 2, 3],
+  "silver": [0, 0, 1, 2, 2, 3],
+  "gold": [0, 1, 2, 2, 3, 4],
+  "crowd": ["Blank", "Cheer", "Cheer", "Cheer", "Boo", "Boo"]
+}

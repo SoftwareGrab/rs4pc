@@ -1,0 +1,56 @@
+{
+  "id": "halfling-grappler",
+  "name": "Halfling Grappler",
+  "rank": "rookie",
+  "casino": "Kaiser's Palace",
+  "team": "Heavy Pounders",
+  "doshCostK": 150,
+  "imageUrl": "/assets/wrestlers/halfling-grappler.png",
+  "stats": {
+    "att": { "copper": 1 },
+    "def": { "silver": 1 },
+    "grp": { "copper": 1, "modifier": 1 },
+    "dex": { "silver": 2 },
+    "mp": 4,
+    "ap": 5,
+    "stamina": 5
+  },
+  "additionalStats": {
+    "weight": 1,
+    "throwDistance": 2
+  },
+  "abilities": [
+    {
+      "id": "sleeper-hold",
+      "name": "Sleeper Hold",
+      "category": "grapple",
+      "apCost": 2,
+      "attDice": { "copper": 1, "modifier": 1 },
+      "damage": 2,
+      "keywords": [{ "type": "DAZED" }]
+    },
+    {
+      "id": "bowling-bomb",
+      "name": "Bowling Bomb",
+      "category": "turnbuckle",
+      "apCost": 3,
+      "attDice": { "silver": 2 },
+      "damage": 3,
+      "range": 6
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Don't Pick On The Little Guy",
+    "apCost": 2,
+    "isHeel": false,
+    "description": "This wrestler's GRP becomes 2G until the end of his next activation.",
+    "effects": [
+      {
+        "kind": "overrideStatDice",
+        "stat": "grp",
+        "dice": { "gold": 2 },
+        "duration": "untilEndOfNextActivation"
+      }
+    ]
+  }
+}

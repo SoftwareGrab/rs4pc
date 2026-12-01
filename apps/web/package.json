@@ -1,0 +1,13 @@
+{
+  "name": "@rumbleslam/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"Web client will be added after backend core.\""
+  },
+  "dependencies": {
+    "@rumbleslam/engine": "*",
+    "@rumbleslam/data": "*"
+  }
+}

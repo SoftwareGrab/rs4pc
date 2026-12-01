@@ -1,0 +1,78 @@
+{
+  "id": "troll",
+  "name": "Troll",
+  "rank": "rookie",
+  "casino": "Rolling Bones",
+  "team": "The Green Bruisers",
+  "doshCostK": 275,
+  "imageUrl": "/assets/wrestlers/troll.png",
+  "stats": {
+    "att": { "gold": 1, "silver": 2 },
+    "def": { "silver": 1, "copper": 2 },
+    "grp": { "silver": 3 },
+    "dex": { "copper": 1 },
+    "mp": 3,
+    "ap": 3,
+    "stamina": 10
+  },
+  "additionalStats": {
+    "weight": 3,
+    "throwDistance": 5
+  },
+  "abilities": [
+    {
+      "id": "spinning-spinebuster",
+      "name": "Spinning Spinebuster",
+      "category": "grapple",
+      "apCost": 2,
+      "attDice": { "silver": 3 },
+      "damage": 1,
+      "keywords": [{ "type": "DAZED" }]
+    },
+    {
+      "id": "blue-thunder",
+      "name": "Blue Thunder",
+      "category": "rope",
+      "apCost": 3,
+      "attDice": { "gold": 1, "silver": 1, "copper": 1 },
+      "damage": 3,
+      "keywords": [{ "type": "SHOVE", "distance": 5 }]
+    },
+    {
+      "id": "troll-toll",
+      "name": "Troll Toll!",
+      "category": "turnbuckle",
+      "apCost": 3,
+      "attDice": { "gold": 3 },
+      "damage": 4,
+      "range": 5
+    },
+    {
+      "id": "regeneration",
+      "name": "Regeneration",
+      "category": "passive",
+      "effects": [
+        {
+          "kind": "replenishStamina",
+          "amount": 1,
+          "triggers": ["onEndOfRound", "onStartOfActivation"]
+        }
+      ],
+      "description": "At the end of the round and at the start of this wrestler's activation it replenishes 1STA."
+    }
+  ],
+  "crowdPleaser": {
+    "name": "Big Boned Knuckles",
+    "apCost": 1,
+    "isHeel": false,
+    "description": "This wrestler's Brawl attacks deal 2DMG until the end of its next activation.",
+    "effects": [
+      {
+        "kind": "overrideActionDamage",
+        "actionType": "brawl",
+        "damage": 2,
+        "duration": "untilEndOfNextActivation"
+      }
+    ]
+  }
+}
