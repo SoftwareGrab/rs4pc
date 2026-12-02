@@ -171,6 +171,14 @@ export const RingBoard: React.FC<RingBoardProps> = ({
         {ko && <span className="token-badge badge-ko">KO</span>}
         {!ko && kd && <span className="token-badge badge-kd">KD</span>}
         {w.onTurnbuckle && <span className="token-badge badge-tb">TB</span>}
+        {w.counters.CrowdPleaser ? (
+          <span
+            className="token-badge badge-cp"
+            title={`Crowd Pleaser aktiv: ${def.crowdPleaser.name}`}
+          >
+            CP
+          </span>
+        ) : null}
       </button>
     );
   });

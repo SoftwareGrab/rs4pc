@@ -26,6 +26,8 @@ import {
   appendLog,
   applyDamage,
   cleanupBrokenBaseContactModifiers,
+  formatBeatdownSummary,
+  formatReversalSummary,
   getDefinition,
   getInRingPlacements,
   isKnockedDown,
@@ -56,6 +58,7 @@ function assertActiveWrestler(
   if (!w || !w.inRing || w.removedFromGame) {
     throw new Error(`Wrestler ${wrestlerId} is not in the ring`);
   }
+  state.hasActedThisActivation = true;
   return w;
 }
 
@@ -247,9 +250,11 @@ export function performBrawl(
       if (swing.knockdown) addCounter(defender, 'Knockdown', 1);
     }
     applyDamage(state, defender, dmg, ctx);
+    const swingInfo =
+      swing.kind === 'beatdown' ? ` [${formatBeatdownSummary(swing)}]` : '';
     appendLog(
       state,
-      `${attName} Brawls ${defName} (${attRoll.total} vs ${defRoll.total}) -> HIT for ${dmg} DMG!`
+      `${attName} Brawls ${defName} (${attRoll.total} vs ${defRoll.total}) -> HIT for ${dmg} DMG!${swingInfo}`
     );
     checkVictoryCondition(state);
     return {
@@ -273,7 +278,7 @@ export function performBrawl(
     }
     appendLog(
       state,
-      `${attName} Brawls ${defName} (${attRoll.total} vs ${defRoll.total}) -> REVERSAL!`
+      `${attName} Brawls ${defName} (${attRoll.total} vs ${defRoll.total}) -> ${formatReversalSummary(swing)}`
     );
     endWrestlerActivation(state, ctx);
     activationEnded = true;
@@ -351,9 +356,11 @@ export function performGrapple(
       if (swing.knockdown) addCounter(defender, 'Knockdown', 1);
     }
     applyDamage(state, defender, dmg, ctx);
+    const swingInfo =
+      swing.kind === 'beatdown' ? ` [${formatBeatdownSummary(swing)}]` : '';
     appendLog(
       state,
-      `${attName} Grapples ${defName} (${attRoll.total} vs ${defRoll.total}) -> HIT for ${dmg} DMG!`
+      `${attName} Grapples ${defName} (${attRoll.total} vs ${defRoll.total}) -> HIT for ${dmg} DMG!${swingInfo}`
     );
     checkVictoryCondition(state);
     return {
@@ -380,7 +387,7 @@ export function performGrapple(
     }
     appendLog(
       state,
-      `${attName} Grapples ${defName} (${attRoll.total} vs ${defRoll.total}) -> REVERSAL!`
+      `${attName} Grapples ${defName} (${attRoll.total} vs ${defRoll.total}) -> ${formatReversalSummary(swing)}`
     );
     endWrestlerActivation(state, ctx);
     activationEnded = true;
@@ -685,9 +692,11 @@ export function performTurnbuckleAttack(
       if (swing.knockdown) addCounter(defender, 'Knockdown', 1);
     }
     applyDamage(state, defender, dmg, ctx);
+    const swingInfo =
+      swing.kind === 'beatdown' ? ` [${formatBeatdownSummary(swing)}]` : '';
     appendLog(
       state,
-      `${attDef.name} lands Turnbuckle Attack on ${defDef.name} (${attRoll.total} vs ${defRoll.total}) -> ${dmg} DMG!`
+      `${attDef.name} lands Turnbuckle Attack on ${defDef.name} (${attRoll.total} vs ${defRoll.total}) -> ${dmg} DMG!${swingInfo}`
     );
     checkVictoryCondition(state);
     return {
@@ -714,7 +723,7 @@ export function performTurnbuckleAttack(
     }
     appendLog(
       state,
-      `${attDef.name} Turnbuckle Attack reversed by ${defDef.name}!`
+      `${attDef.name} Turnbuckle Attack (${attRoll.total} vs ${defRoll.total}) -> ${formatReversalSummary(swing)}`
     );
     endWrestlerActivation(state, ctx);
     activationEnded = true;

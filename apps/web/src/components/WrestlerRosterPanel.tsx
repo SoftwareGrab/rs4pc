@@ -91,8 +91,25 @@ export const WrestlerRosterPanel: React.FC<WrestlerRosterPanelProps> = ({
 
               <div className="roster-card-bottom">
                 <span className="status-chip">{statusLabel}</span>
+                {w.counters.CrowdPleaser ? (
+                  <span
+                    className="cp-active-pill"
+                    title={`${def.crowdPleaser.name}: ${def.crowdPleaser.description}`}
+                  >
+                    ★ CP aktiv
+                  </span>
+                ) : null}
                 {w.counters['-AP'] ? (
                   <span className="counter-chip">-{w.counters['-AP']} AP</span>
+                ) : null}
+                {w.counters['+AP'] ? (
+                  <span className="counter-chip-pos">+{w.counters['+AP']} AP</span>
+                ) : null}
+                {w.counters['+MP'] ? (
+                  <span className="counter-chip-pos">+{w.counters['+MP']} MP</span>
+                ) : null}
+                {w.counters['-MP'] ? (
+                  <span className="counter-chip">-{w.counters['-MP']} MP</span>
                 ) : null}
               </div>
             </button>

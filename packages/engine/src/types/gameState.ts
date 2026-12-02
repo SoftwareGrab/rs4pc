@@ -161,6 +161,8 @@ export interface GameState {
   initiativeCardHolderId: string | null;
   activePlayerId: string | null;
   activeWrestlerId: string | null;
+  /** true, sobald der aktive Wrestler bewegt/gehandelt/gewürfelt hat (danach kein Umentscheiden mehr). */
+  hasActedThisActivation: boolean;
   players: PlayerState[];
   wrestlers: Record<string, WrestlerInstance>;
   bonusDicePools: BonusDicePoolState[];

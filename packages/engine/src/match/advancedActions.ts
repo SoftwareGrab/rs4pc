@@ -32,6 +32,8 @@ import {
   applyDamage,
   canUsePassiveAbilities,
   cleanupBrokenBaseContactModifiers,
+  formatBeatdownSummary,
+  formatReversalSummary,
   getDefinition,
   getInRingPlacements,
   isKnockedDown,
@@ -59,6 +61,7 @@ function assertActive(state: GameState, wrestlerId: string): WrestlerInstance {
   if (!w || !w.inRing || w.removedFromGame) {
     throw new Error(`Wrestler ${wrestlerId} is not in ring`);
   }
+  state.hasActedThisActivation = true;
   return w;
 }
 
@@ -303,9 +306,11 @@ export function performBounceOffRopes(
       ropeAbility?.keywords,
       ctx
     );
+    const swingInfo =
+      swing.kind === 'beatdown' ? ` [${formatBeatdownSummary(swing)}]` : '';
     appendLog(
       state,
-      `${def.name} hits ${targetDef.name} with Rope Attack (${attRoll.total} vs ${defRoll.total}) -> ${dmg} DMG!`
+      `${def.name} hits ${targetDef.name} with Rope Attack (${attRoll.total} vs ${defRoll.total}) -> ${dmg} DMG!${swingInfo}`
     );
     checkVictoryCondition(state);
     return {
@@ -343,7 +348,7 @@ export function performBounceOffRopes(
     }
     appendLog(
       state,
-      `${def.name}'s Rope Attack is REVERSED by ${targetDef.name}!`
+      `${def.name}'s Rope Attack vs ${targetDef.name} (${attRoll.total} vs ${defRoll.total}) -> ${formatReversalSummary(swing)}`
     );
     endWrestlerActivation(state, ctx);
     activationEnded = true;

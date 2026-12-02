@@ -198,6 +198,33 @@ export function resolveActionDamage(
   return Math.max(0, dmg);
 }
 
+import type { BeatdownOutcome, ReversalOutcome } from '../dice/index.js';
+
+export function formatBeatdownSummary(bd: BeatdownOutcome): string {
+  if (bd.instantKo) return `BEATDOWN (Diff ${bd.margin}): Instant KO!`;
+  const parts: string[] = [`+${bd.bonusDamage} DMG`];
+  if (bd.shoveDistance) parts.push(`SHOVE ${bd.shoveDistance}`);
+  if (bd.dazed) parts.push('DAZED');
+  if (bd.knockdown) parts.push('KNOCKDOWN');
+  return `BEATDOWN (Diff ${bd.margin}): ${parts.join(', ')}`;
+}
+
+export function formatReversalSummary(rev: ReversalOutcome): string {
+  const parts: string[] = ['Activation ends'];
+  if (rev.damageToAttacker) parts.push(`${rev.damageToAttacker} DMG to attacker`);
+  if (rev.shoveAttackerDistance) {
+    parts.push(`SHOVE ${rev.shoveAttackerDistance}`);
+  }
+  if (rev.redirectAttackToAttacker) {
+    const extra = rev.bonusDamageOnRedirect
+      ? ` with +${rev.bonusDamageOnRedirect} DMG`
+      : '';
+    parts.push(`attack hits attacker instead${extra}`);
+  }
+  if (rev.crowdPleaseDefender) parts.push('CROWD PLEASE');
+  return `REVERSAL (Diff ${rev.margin}): ${parts.join(', ')}!`;
+}
+
 export function appendLog(state: GameState, message: string): void {
   const entry: CombatLogEntry = {
     id: `log-${state.combatLog.length + 1}`,

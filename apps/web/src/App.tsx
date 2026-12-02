@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   arePlacementsInBaseContact,
   beginWrestlerActivation,
   buildOccupiedSquareSet,
   canDeployAt,
+  cancelWrestlerActivation,
   coordKey,
   createMatch,
   createSeededRng,
@@ -45,12 +46,12 @@ import {
   type Coordinate,
   type CornerId,
   type GameState,
+  type MatchCommand,
   type MatchContext,
   type WrestlerInstance,
 } from '@rumbleslam/engine';
 import {
-  GREEN_BRUISERS_IDS,
-  HEAVY_POUNDERS_IDS,
+  ALL_WRESTLER_LIST,
   STARTER_DICE,
   STARTER_RING,
   WRESTLER_DEFINITIONS,
@@ -58,6 +59,12 @@ import {
 import { RingBoard } from './components/RingBoard';
 import { WrestlerRosterPanel } from './components/WrestlerRosterPanel';
 import { CombatLog } from './components/CombatLog';
+import { TeamBuilder } from './components/TeamBuilder';
+import { WrestlerCardPanel } from './components/WrestlerCardPanel';
+import {
+  OnlineLobby,
+  type OnlineSessionInfo,
+} from './components/OnlineLobby';
 
 type ActionMode =
   | 'move'
@@ -78,31 +85,12 @@ type ActionMode =
   | 'ability_da_boss_throw'
   | 'ability_rope_dir';
 
-function createInitialMatch(): GameState {
-  return createMatch(
-    {
-      matchId: `local-${Date.now()}`,
-      players: [
-        {
-          id: 'p1',
-          name: 'The Green Bruisers',
-          isAi: false,
-          wrestlerDefinitionIds: GREEN_BRUISERS_IDS,
-        },
-        {
-          id: 'p2',
-          name: 'Heavy Pounders',
-          isAi: false,
-          wrestlerDefinitionIds: HEAVY_POUNDERS_IDS,
-        },
-      ],
-    },
-    WRESTLER_DEFINITIONS
-  );
-}
-
 export const App: React.FC = () => {
-  const [state, setState] = useState<GameState>(() => createInitialMatch());
+  const [lobbyMode, setLobbyMode] = useState<'local' | 'online'>('local');
+  const [onlineSession, setOnlineSession] = useState<OnlineSessionInfo | null>(
+    null
+  );
+  const [state, setState] = useState<GameState | null>(null);
   const [selectedCorner, setSelectedCorner] = useState<CornerId>('top-left');
   const [selectedWrestlerId, setSelectedWrestlerId] = useState<string | null>(
     null
@@ -112,25 +100,85 @@ export const App: React.FC = () => {
   const [selectedAbility, setSelectedAbility] =
     useState<AbilityDefinition | null>(null);
   const [daBossFriendlyId, setDaBossFriendlyId] = useState<string | null>(null);
+  const [inspectedWrestlerId, setInspectedWrestlerId] = useState<string | null>(
+    null
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const rng = useMemo(() => createSeededRng(Date.now() & 0xffffffff), []);
 
+  const activeDefinitions = onlineSession
+    ? onlineSession.definitions
+    : WRESTLER_DEFINITIONS;
+  const activeRing = onlineSession ? onlineSession.ring : STARTER_RING;
+  const activeDice = onlineSession ? onlineSession.dice : STARTER_DICE;
+
   const ctx: MatchContext = useMemo(
     () => ({
-      ring: STARTER_RING,
-      dice: STARTER_DICE,
-      definitions: WRESTLER_DEFINITIONS,
+      ring: activeRing,
+      dice: activeDice,
+      definitions: activeDefinitions,
       rng,
     }),
-    [rng]
+    [activeRing, activeDice, activeDefinitions, rng]
   );
 
-  const runEngine = (fn: (draft: GameState) => void) => {
+  useEffect(() => {
+    if (!onlineSession) return;
+    const { socket, myPlayerId } = onlineSession;
+    const onStateUpdate = (nextState: GameState) => {
+      setState(nextState);
+      setErrorMsg(null);
+      if (
+        nextState.phase === 'DEPLOYMENT' &&
+        nextState.activePlayerId === myPlayerId
+      ) {
+        setSelectedWrestlerId((prev) => {
+          if (
+            prev &&
+            nextState.wrestlers[prev]?.ownerPlayerId === myPlayerId &&
+            !nextState.wrestlers[prev]?.inRing
+          ) {
+            return prev;
+          }
+          const nextW = Object.values(nextState.wrestlers).find(
+            (w) => w.ownerPlayerId === myPlayerId && !w.inRing
+          );
+          return nextW?.instanceId ?? null;
+        });
+      }
+    };
+    socket.on('state_update', onStateUpdate);
+    return () => {
+      socket.off('state_update', onStateUpdate);
+    };
+  }, [onlineSession]);
+
+  const executeAction = (
+    command: MatchCommand,
+    localFn: (draft: GameState) => void,
+    afterLocal?: (draft: GameState) => void
+  ) => {
+    if (!state) return;
+    if (onlineSession) {
+      setErrorMsg(null);
+      onlineSession.socket.emit(
+        'dispatch_command',
+        { roomCode: onlineSession.roomCode, command },
+        (res: { ok: boolean; error?: string }) => {
+          if (!res.ok) {
+            setErrorMsg(res.error ?? 'Aktion fehlgeschlagen');
+          }
+        }
+      );
+      return;
+    }
     try {
       setErrorMsg(null);
       const next = structuredClone(state);
-      fn(next);
+      localFn(next);
+      autoActivateMandatoryWrestler(next);
+      afterLocal?.(next);
       setState(next);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
@@ -144,8 +192,30 @@ export const App: React.FC = () => {
     setDaBossFriendlyId(null);
   };
 
-  const activePlayer = state.players.find((p) => p.id === state.activePlayerId);
-  const activeWrestler = state.activeWrestlerId
+  const autoActivateMandatoryWrestler = (draft: GameState) => {
+    if (
+      draft.phase !== 'ACTIVATION' ||
+      draft.activeWrestlerId !== null ||
+      !draft.activePlayerId
+    ) {
+      return;
+    }
+    const p = draft.players.find((pl) => pl.id === draft.activePlayerId);
+    if (!p || !p.nominatedFirstWrestlerId) return;
+    const hasActivatedBefore = Object.values(draft.wrestlers).some(
+      (w) => w.ownerPlayerId === p.id && w.activatedThisRound
+    );
+    if (hasActivatedBefore) return;
+    const nom = draft.wrestlers[p.nominatedFirstWrestlerId];
+    if (nom && nom.inRing && !nom.removedFromGame && !nom.activatedThisRound) {
+      beginWrestlerActivation(draft, p.id, nom.instanceId, ctx);
+    }
+  };
+
+  const activePlayer = state?.players.find(
+    (p) => p.id === state.activePlayerId
+  );
+  const activeWrestler = state?.activeWrestlerId
     ? state.wrestlers[state.activeWrestlerId]
     : null;
   const activeDef = activeWrestler
@@ -172,6 +242,7 @@ export const App: React.FC = () => {
       string,
       'deploy' | 'move' | 'dismount' | 'landing' | 'throw'
     >();
+    if (!state) return map;
 
     if (
       state.phase === 'DEPLOYMENT' &&
@@ -358,7 +429,7 @@ export const App: React.FC = () => {
   // Zielbare Wrestler je nach Aktionsmodus
   const targetableWrestlerIds = useMemo(() => {
     const ids = new Set<string>();
-    if (state.phase !== 'ACTIVATION' || !activeWrestler) return ids;
+    if (!state || state.phase !== 'ACTIVATION' || !activeWrestler) return ids;
 
     const allInRing = Object.values(state.wrestlers).filter(
       (w) =>
@@ -520,6 +591,7 @@ export const App: React.FC = () => {
   const climbableCorners = useMemo(() => {
     const set = new Set<CornerId>();
     if (
+      state &&
       state.phase === 'ACTIVATION' &&
       activeWrestler &&
       actionMode === 'climb' &&
@@ -543,88 +615,151 @@ export const App: React.FC = () => {
     return set;
   }, [state, activeWrestler, actionMode]);
 
+  const isMyTurn = useMemo(() => {
+    if (!state) return false;
+    if (!onlineSession) return true;
+    if (state.pendingPrompt) {
+      return state.pendingPrompt.awaitingPlayerId === onlineSession.myPlayerId;
+    }
+    if (state.phase === 'SETUP_ROLL') {
+      return onlineSession.myPlayerId === 'p1';
+    }
+    return state.activePlayerId === onlineSession.myPlayerId;
+  }, [state, onlineSession]);
+
   const handleSquareClick = (coord: Coordinate) => {
-    if (state.pendingPrompt) return;
+    if (!state || state.pendingPrompt || !isMyTurn) return;
 
     if (state.phase === 'DEPLOYMENT' && activePlayer && selectedWrestlerId) {
-      runEngine((draft) => {
-        deployWrestler(draft, activePlayer.id, selectedWrestlerId, coord, ctx);
-        const nextUnplaced = Object.values(draft.wrestlers).find(
-          (w) => w.ownerPlayerId === activePlayer.id && !w.inRing
-        );
-        setSelectedWrestlerId(nextUnplaced?.instanceId ?? null);
-      });
+      executeAction(
+        {
+          type: 'deployWrestler',
+          wrestlerId: selectedWrestlerId,
+          position: coord,
+        },
+        (draft) => {
+          deployWrestler(draft, activePlayer.id, selectedWrestlerId, coord, ctx);
+        },
+        (draft) => {
+          const nextUnplaced = Object.values(draft.wrestlers).find(
+            (w) => w.ownerPlayerId === activePlayer.id && !w.inRing
+          );
+          setSelectedWrestlerId(nextUnplaced?.instanceId ?? null);
+        }
+      );
       return;
     }
 
     if (state.phase === 'ACTIVATION' && activeWrestler) {
       if (actionMode === 'move') {
-        runEngine((draft) => {
-          moveWrestler(draft, activeWrestler.instanceId, coord, ctx);
-        });
+        executeAction(
+          { type: 'move', wrestlerId: activeWrestler.instanceId, targetPos: coord },
+          (draft) => {
+            moveWrestler(draft, activeWrestler.instanceId, coord, ctx);
+          }
+        );
       } else if (actionMode === 'dismount') {
-        runEngine((draft) => {
-          performDismountTurnbuckle(draft, activeWrestler.instanceId, coord, ctx);
-          resetActionState();
-        });
+        executeAction(
+          {
+            type: 'dismountTurnbuckle',
+            wrestlerId: activeWrestler.instanceId,
+            targetPos: coord,
+          },
+          (draft) => {
+            performDismountTurnbuckle(draft, activeWrestler.instanceId, coord, ctx);
+          }
+        );
+        resetActionState();
       } else if (actionMode === 'throw') {
-        runEngine((draft) => {
-          performThrow(draft, activeWrestler.instanceId, coord, ctx);
-          resetActionState();
-        });
+        executeAction(
+          {
+            type: 'throw',
+            throwerId: activeWrestler.instanceId,
+            targetSquare: coord,
+          },
+          (draft) => {
+            performThrow(draft, activeWrestler.instanceId, coord, ctx);
+          }
+        );
+        resetActionState();
       } else if (actionMode === 'tb_select_landing' && tbTargetId) {
-        runEngine((draft) => {
-          performTurnbuckleAttack(
-            draft,
-            activeWrestler.instanceId,
-            tbTargetId,
-            coord,
-            ctx
-          );
-          resetActionState();
-        });
+        executeAction(
+          {
+            type: 'turnbuckleAttack',
+            attackerId: activeWrestler.instanceId,
+            defenderId: tbTargetId,
+            landingSquare: coord,
+          },
+          (draft) => {
+            performTurnbuckleAttack(
+              draft,
+              activeWrestler.instanceId,
+              tbTargetId,
+              coord,
+              ctx
+            );
+          }
+        );
+        resetActionState();
       } else if (
         actionMode === 'ability_select_landing' &&
         selectedAbility &&
         tbTargetId
       ) {
-        runEngine((draft) => {
-          performWrestlerAbility(
-            draft,
-            activeWrestler.instanceId,
-            selectedAbility.id,
-            ctx,
-            {
-              targetWrestlerId: tbTargetId,
-              landingSquare: coord,
-            }
-          );
-          resetActionState();
-        });
+        executeAction(
+          {
+            type: 'ability',
+            wrestlerId: activeWrestler.instanceId,
+            abilityId: selectedAbility.id,
+            options: { targetWrestlerId: tbTargetId, landingSquare: coord },
+          },
+          (draft) => {
+            performWrestlerAbility(
+              draft,
+              activeWrestler.instanceId,
+              selectedAbility.id,
+              ctx,
+              {
+                targetWrestlerId: tbTargetId,
+                landingSquare: coord,
+              }
+            );
+          }
+        );
+        resetActionState();
       } else if (
         actionMode === 'ability_da_boss_throw' &&
         selectedAbility &&
         daBossFriendlyId
       ) {
-        runEngine((draft) => {
-          performWrestlerAbility(
-            draft,
-            activeWrestler.instanceId,
-            selectedAbility.id,
-            ctx,
-            {
-              targetWrestlerId: daBossFriendlyId,
-              throwSquare: coord,
-            }
-          );
-          resetActionState();
-        });
+        executeAction(
+          {
+            type: 'ability',
+            wrestlerId: activeWrestler.instanceId,
+            abilityId: selectedAbility.id,
+            options: { targetWrestlerId: daBossFriendlyId, throwSquare: coord },
+          },
+          (draft) => {
+            performWrestlerAbility(
+              draft,
+              activeWrestler.instanceId,
+              selectedAbility.id,
+              ctx,
+              {
+                targetWrestlerId: daBossFriendlyId,
+                throwSquare: coord,
+              }
+            );
+          }
+        );
+        resetActionState();
       }
     }
   };
 
   const handleWrestlerClick = (wrestler: WrestlerInstance) => {
-    if (state.pendingPrompt) return;
+    setInspectedWrestlerId(wrestler.instanceId);
+    if (!state || state.pendingPrompt || !isMyTurn) return;
 
     if (state.phase === 'DEPLOYMENT') {
       if (wrestler.ownerPlayerId === state.activePlayerId && !wrestler.inRing) {
@@ -635,14 +770,20 @@ export const App: React.FC = () => {
 
     if (state.phase === 'INITIATIVE_NOMINATION') {
       if (wrestler.ownerPlayerId === state.activePlayerId && wrestler.inRing) {
-        runEngine((draft) => {
-          nominateInitiativeWrestler(
-            draft,
-            draft.activePlayerId!,
-            wrestler.instanceId,
-            ctx
-          );
-        });
+        executeAction(
+          { type: 'nominateInitiative', wrestlerId: wrestler.instanceId },
+          (draft) => {
+            const res = nominateInitiativeWrestler(
+              draft,
+              draft.activePlayerId!,
+              wrestler.instanceId,
+              ctx
+            );
+            if (res.resolved) {
+              resetActionState();
+            }
+          }
+        );
       }
       return;
     }
@@ -655,80 +796,173 @@ export const App: React.FC = () => {
           !wrestler.activatedThisRound &&
           !wrestler.removedFromGame
         ) {
-          runEngine((draft) => {
-            beginWrestlerActivation(
-              draft,
-              draft.activePlayerId!,
-              wrestler.instanceId,
-              ctx
-            );
-            resetActionState();
-          });
+          executeAction(
+            { type: 'beginActivation', wrestlerId: wrestler.instanceId },
+            (draft) => {
+              beginWrestlerActivation(
+                draft,
+                draft.activePlayerId!,
+                wrestler.instanceId,
+                ctx
+              );
+            }
+          );
+          resetActionState();
         }
         return;
       }
 
+      if (
+        !state.hasActedThisActivation &&
+        wrestler.ownerPlayerId === state.activePlayerId &&
+        wrestler.instanceId !== activeWrestler.instanceId &&
+        wrestler.inRing &&
+        !wrestler.activatedThisRound &&
+        !wrestler.removedFromGame
+      ) {
+        const hasActivatedBefore = Object.values(state.wrestlers).some(
+          (w) =>
+            w.ownerPlayerId === state.activePlayerId && w.activatedThisRound
+        );
+        if (hasActivatedBefore) {
+          executeAction(
+            { type: 'cancelActivation' },
+            (draft) => {
+              cancelWrestlerActivation(draft);
+              beginWrestlerActivation(
+                draft,
+                draft.activePlayerId!,
+                wrestler.instanceId,
+                ctx
+              );
+            }
+          );
+          if (onlineSession) {
+            onlineSession.socket.emit('dispatch_command', {
+              roomCode: onlineSession.roomCode,
+              command: { type: 'beginActivation', wrestlerId: wrestler.instanceId },
+            });
+          }
+          resetActionState();
+          return;
+        }
+      }
+
       if (targetableWrestlerIds.has(wrestler.instanceId)) {
         if (actionMode === 'brawl') {
-          runEngine((draft) => {
-            performBrawl(
-              draft,
-              activeWrestler.instanceId,
-              wrestler.instanceId,
-              ctx
-            );
-          });
+          executeAction(
+            {
+              type: 'brawl',
+              attackerId: activeWrestler.instanceId,
+              defenderId: wrestler.instanceId,
+            },
+            (draft) => {
+              performBrawl(
+                draft,
+                activeWrestler.instanceId,
+                wrestler.instanceId,
+                ctx
+              );
+            }
+          );
         } else if (actionMode === 'grapple') {
-          runEngine((draft) => {
-            performGrapple(
-              draft,
-              activeWrestler.instanceId,
-              wrestler.instanceId,
-              ctx
-            );
-          });
+          executeAction(
+            {
+              type: 'grapple',
+              attackerId: activeWrestler.instanceId,
+              defenderId: wrestler.instanceId,
+            },
+            (draft) => {
+              performGrapple(
+                draft,
+                activeWrestler.instanceId,
+                wrestler.instanceId,
+                ctx
+              );
+            }
+          );
         } else if (actionMode === 'trip') {
-          runEngine((draft) => {
-            performTrip(
-              draft,
-              activeWrestler.instanceId,
-              wrestler.instanceId,
-              ctx
-            );
-          });
+          executeAction(
+            {
+              type: 'trip',
+              attackerId: activeWrestler.instanceId,
+              defenderId: wrestler.instanceId,
+            },
+            (draft) => {
+              performTrip(
+                draft,
+                activeWrestler.instanceId,
+                wrestler.instanceId,
+                ctx
+              );
+            }
+          );
         } else if (actionMode === 'lift') {
-          runEngine((draft) => {
-            performLift(
-              draft,
-              activeWrestler.instanceId,
-              wrestler.instanceId,
-              ctx
-            );
-          });
+          executeAction(
+            {
+              type: 'lift',
+              attackerId: activeWrestler.instanceId,
+              targetId: wrestler.instanceId,
+            },
+            (draft) => {
+              performLift(
+                draft,
+                activeWrestler.instanceId,
+                wrestler.instanceId,
+                ctx
+              );
+            }
+          );
         } else if (actionMode === 'throw' && wrestler.position) {
-          runEngine((draft) => {
-            performThrow(draft, activeWrestler.instanceId, wrestler.position!, ctx);
-            resetActionState();
-          });
+          executeAction(
+            {
+              type: 'throw',
+              throwerId: activeWrestler.instanceId,
+              targetSquare: wrestler.position,
+            },
+            (draft) => {
+              performThrow(
+                draft,
+                activeWrestler.instanceId,
+                wrestler.position!,
+                ctx
+              );
+            }
+          );
+          resetActionState();
         } else if (actionMode === 'pin') {
-          runEngine((draft) => {
-            performPin(
-              draft,
-              activeWrestler.instanceId,
-              wrestler.instanceId,
-              ctx
-            );
-          });
+          executeAction(
+            {
+              type: 'pin',
+              attackerId: activeWrestler.instanceId,
+              defenderId: wrestler.instanceId,
+            },
+            (draft) => {
+              performPin(
+                draft,
+                activeWrestler.instanceId,
+                wrestler.instanceId,
+                ctx
+              );
+            }
+          );
         } else if (actionMode === 'tb_select_target') {
           setTbTargetId(wrestler.instanceId);
           setActionMode('tb_select_landing');
         } else if (actionMode === 'cp_select_friendly') {
-          runEngine((draft) => {
-            performCrowdPleaser(draft, activeWrestler.instanceId, ctx, {
+          executeAction(
+            {
+              type: 'crowdPleaser',
+              wrestlerId: activeWrestler.instanceId,
               targetFriendlyId: wrestler.instanceId,
-            });
-            resetActionState();
-          });
+            },
+            (draft) => {
+              performCrowdPleaser(draft, activeWrestler.instanceId, ctx, {
+                targetFriendlyId: wrestler.instanceId,
+              });
+            }
+          );
+          resetActionState();
         } else if (actionMode === 'ability_select_target' && selectedAbility) {
           if (selectedAbility.category === 'turnbuckle') {
             setTbTargetId(wrestler.instanceId);
@@ -741,16 +975,24 @@ export const App: React.FC = () => {
             setDaBossFriendlyId(wrestler.instanceId);
             setActionMode('ability_da_boss_throw');
           } else {
-            runEngine((draft) => {
-              performWrestlerAbility(
-                draft,
-                activeWrestler.instanceId,
-                selectedAbility.id,
-                ctx,
-                { targetWrestlerId: wrestler.instanceId }
-              );
-              resetActionState();
-            });
+            executeAction(
+              {
+                type: 'ability',
+                wrestlerId: activeWrestler.instanceId,
+                abilityId: selectedAbility.id,
+                options: { targetWrestlerId: wrestler.instanceId },
+              },
+              (draft) => {
+                performWrestlerAbility(
+                  draft,
+                  activeWrestler.instanceId,
+                  selectedAbility.id,
+                  ctx,
+                  { targetWrestlerId: wrestler.instanceId }
+                );
+              }
+            );
+            resetActionState();
           }
         } else if (
           actionMode === 'ability_da_boss_throw' &&
@@ -758,19 +1000,30 @@ export const App: React.FC = () => {
           daBossFriendlyId &&
           wrestler.position
         ) {
-          runEngine((draft) => {
-            performWrestlerAbility(
-              draft,
-              activeWrestler.instanceId,
-              selectedAbility.id,
-              ctx,
-              {
+          executeAction(
+            {
+              type: 'ability',
+              wrestlerId: activeWrestler.instanceId,
+              abilityId: selectedAbility.id,
+              options: {
                 targetWrestlerId: daBossFriendlyId,
-                throwSquare: wrestler.position!,
-              }
-            );
-            resetActionState();
-          });
+                throwSquare: wrestler.position,
+              },
+            },
+            (draft) => {
+              performWrestlerAbility(
+                draft,
+                activeWrestler.instanceId,
+                selectedAbility.id,
+                ctx,
+                {
+                  targetWrestlerId: daBossFriendlyId,
+                  throwSquare: wrestler.position!,
+                }
+              );
+            }
+          );
+          resetActionState();
         }
       }
     }
@@ -778,14 +1031,23 @@ export const App: React.FC = () => {
 
   const handleTurnbuckleClick = (corner: CornerId) => {
     if (
+      state &&
+      isMyTurn &&
       state.phase === 'ACTIVATION' &&
       activeWrestler &&
       actionMode === 'climb'
     ) {
-      runEngine((draft) => {
-        performClimbTurnbuckle(draft, activeWrestler.instanceId, corner, ctx);
-        setActionMode('tb_select_target');
-      });
+      executeAction(
+        {
+          type: 'climbTurnbuckle',
+          wrestlerId: activeWrestler.instanceId,
+          corner,
+        },
+        (draft) => {
+          performClimbTurnbuckle(draft, activeWrestler.instanceId, corner, ctx);
+        }
+      );
+      setActionMode('tb_select_target');
     }
   };
 
@@ -803,6 +1065,89 @@ export const App: React.FC = () => {
   const activeAbilities =
     activeDef?.abilities.filter((a) => a.category !== 'passive') ?? [];
 
+  if (!state) {
+    return (
+      <div className="app-shell">
+        <header className="top-bar">
+          <div className="brand">
+            <h1>RUMBLESLAM</h1>
+            <span className="phase-badge">
+              {lobbyMode === 'local'
+                ? 'Lokal (Hotseat)'
+                : 'Online-PvP (Server-API)'}
+            </span>
+          </div>
+          <div className="action-group">
+            <button
+              type="button"
+              className={`btn ${
+                lobbyMode === 'local' ? 'btn-primary' : 'btn-secondary'
+              }`}
+              onClick={() => setLobbyMode('local')}
+            >
+              Lokal (Hotseat)
+            </button>
+            <button
+              type="button"
+              className={`btn ${
+                lobbyMode === 'online' ? 'btn-primary' : 'btn-secondary'
+              }`}
+              onClick={() => setLobbyMode('online')}
+            >
+              Online-PvP
+            </button>
+          </div>
+        </header>
+        {lobbyMode === 'local' ? (
+          <TeamBuilder
+            allWrestlers={ALL_WRESTLER_LIST}
+            definitions={WRESTLER_DEFINITIONS}
+            onStartMatch={({ player1, player2 }) => {
+              const match = createMatch(
+                {
+                  matchId: `local-${Date.now()}`,
+                  players: [
+                    {
+                      id: 'p1',
+                      name: player1.name,
+                      isAi: false,
+                      wrestlerDefinitionIds: player1.wrestlerIds,
+                    },
+                    {
+                      id: 'p2',
+                      name: player2.name,
+                      isAi: false,
+                      wrestlerDefinitionIds: player2.wrestlerIds,
+                    },
+                  ],
+                },
+                WRESTLER_DEFINITIONS
+              );
+              setState(match);
+              setOnlineSession(null);
+              setSelectedWrestlerId(null);
+              setErrorMsg(null);
+              resetActionState();
+            }}
+          />
+        ) : (
+          <OnlineLobby
+            fallbackRing={STARTER_RING}
+            fallbackDice={STARTER_DICE}
+            fallbackWrestlers={ALL_WRESTLER_LIST}
+            onMatchReady={(session, initialState) => {
+              setOnlineSession(session);
+              setState(initialState);
+              setSelectedWrestlerId(null);
+              setErrorMsg(null);
+              resetActionState();
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="top-bar">
@@ -810,13 +1155,21 @@ export const App: React.FC = () => {
           <h1>RUMBLESLAM</h1>
           <span className="phase-badge">
             Runde {state.round}/{state.maxRounds} · {state.phase}
+            {onlineSession
+              ? ` · Raum ${onlineSession.roomCode} (${
+                  state.players.find((p) => p.id === onlineSession.myPlayerId)
+                    ?.name ?? onlineSession.myPlayerId
+                })`
+              : ''}
           </span>
         </div>
         <button
           type="button"
           className="btn btn-secondary"
           onClick={() => {
-            setState(createInitialMatch());
+            onlineSession?.socket.disconnect();
+            setOnlineSession(null);
+            setState(null);
             setSelectedWrestlerId(null);
             setErrorMsg(null);
             resetActionState();
@@ -842,35 +1195,56 @@ export const App: React.FC = () => {
           <span>
             Womit verteidigt{' '}
             {
-              WRESTLER_DEFINITIONS[
+              activeDefinitions[
                 state.wrestlers[state.pendingPrompt.defenderId].definitionId
               ].name
             }{' '}
             gegen {state.pendingPrompt.actionName.toUpperCase()}?
           </span>
-          {state.pendingPrompt.options.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              className="btn btn-primary"
-              onClick={() =>
-                runEngine((draft) => {
-                  resolvePendingPrompt(
-                    draft,
-                    draft.pendingPrompt!.awaitingPlayerId,
-                    { statChoice: opt },
-                    ctx
-                  );
-                })
-              }
-            >
-              {opt.toUpperCase()}
-            </button>
-          ))}
+          {isMyTurn ? (
+            state.pendingPrompt.options.map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                className="btn btn-primary"
+                onClick={() =>
+                  executeAction(
+                    { type: 'resolvePrompt', statChoice: opt },
+                    (draft) => {
+                      resolvePendingPrompt(
+                        draft,
+                        draft.pendingPrompt!.awaitingPlayerId,
+                        { statChoice: opt },
+                        ctx
+                      );
+                    }
+                  )
+                }
+              >
+                {opt.toUpperCase()}
+              </button>
+            ))
+          ) : (
+            <span className="muted">Warte auf Entscheidung des Gegners…</span>
+          )}
         </div>
       )}
 
       <div className="action-bar">
+        {!isMyTurn && state.phase !== 'GAME_OVER' ? (
+          <div className="action-group">
+            <span>
+              <strong>
+                Warte auf{' '}
+                {state.phase === 'SETUP_ROLL'
+                  ? state.players[0].name
+                  : activePlayer?.name ?? 'Gegner'}
+                …
+              </strong>
+            </span>
+          </div>
+        ) : (
+          <>
         {state.phase === 'SETUP_ROLL' && (
           <div className="action-group">
             <span>Erste Ecke wählen:</span>
@@ -887,13 +1261,18 @@ export const App: React.FC = () => {
               type="button"
               className="btn btn-primary"
               onClick={() =>
-                runEngine((draft) => {
-                  const res = performSetupRoll(draft, selectedCorner, ctx);
-                  const firstW = Object.values(draft.wrestlers).find(
-                    (w) => w.ownerPlayerId === res.firstDeployerId
-                  );
-                  setSelectedWrestlerId(firstW?.instanceId ?? null);
-                })
+                executeAction(
+                  { type: 'setupRoll', corner: selectedCorner },
+                  (draft) => {
+                    performSetupRoll(draft, selectedCorner, ctx);
+                  },
+                  (draft) => {
+                    const firstW = Object.values(draft.wrestlers).find(
+                      (w) => w.ownerPlayerId === draft.activePlayerId
+                    );
+                    setSelectedWrestlerId(firstW?.instanceId ?? null);
+                  }
+                )
               }
             >
               Setup Roll (1G)
@@ -910,7 +1289,7 @@ export const App: React.FC = () => {
               state.wrestlers[selectedWrestlerId]?.ownerPlayerId ===
                 activePlayer.id
                 ? ` · Gewählt: ${
-                    WRESTLER_DEFINITIONS[
+                    activeDefinitions[
                       state.wrestlers[selectedWrestlerId].definitionId
                     ].name
                   }`
@@ -921,18 +1300,23 @@ export const App: React.FC = () => {
               type="button"
               className="btn btn-primary"
               onClick={() =>
-                runEngine((draft) => {
-                  finishDeployment(draft, activePlayer.id);
-                  if (draft.phase === 'DEPLOYMENT' && draft.activePlayerId) {
-                    const nextW = Object.values(draft.wrestlers).find(
-                      (w) =>
-                        w.ownerPlayerId === draft.activePlayerId && !w.inRing
-                    );
-                    setSelectedWrestlerId(nextW?.instanceId ?? null);
-                  } else {
-                    setSelectedWrestlerId(null);
+                executeAction(
+                  { type: 'finishDeployment' },
+                  (draft) => {
+                    finishDeployment(draft, activePlayer.id);
+                  },
+                  (draft) => {
+                    if (draft.phase === 'DEPLOYMENT' && draft.activePlayerId) {
+                      const nextW = Object.values(draft.wrestlers).find(
+                        (w) =>
+                          w.ownerPlayerId === draft.activePlayerId && !w.inRing
+                      );
+                      setSelectedWrestlerId(nextW?.instanceId ?? null);
+                    } else {
+                      setSelectedWrestlerId(null);
+                    }
                   }
-                })
+                )
               }
             >
               Aufstellung beenden
@@ -967,7 +1351,7 @@ export const App: React.FC = () => {
                 MP
                 {activeWrestler.carryingInstanceId
                   ? ` · Trägt: ${
-                      WRESTLER_DEFINITIONS[
+                      activeDefinitions[
                         state.wrestlers[activeWrestler.carryingInstanceId]
                           .definitionId
                       ].name
@@ -981,8 +1365,10 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn btn-warning"
                   onClick={() =>
-                    runEngine((draft) =>
-                      standUpFromKnockdown(draft, activeWrestler.instanceId, ctx)
+                    executeAction(
+                      { type: 'standUp', wrestlerId: activeWrestler.instanceId },
+                      (draft) =>
+                        standUpFromKnockdown(draft, activeWrestler.instanceId, ctx)
                     )
                   }
                 >
@@ -1118,13 +1504,19 @@ export const App: React.FC = () => {
                   if (needsFriendlyTarget) {
                     setActionMode('cp_select_friendly');
                   } else {
-                    runEngine((draft) => {
-                      performCrowdPleaser(
-                        draft,
-                        activeWrestler.instanceId,
-                        ctx
-                      );
-                    });
+                    executeAction(
+                      {
+                        type: 'crowdPleaser',
+                        wrestlerId: activeWrestler.instanceId,
+                      },
+                      (draft) => {
+                        performCrowdPleaser(
+                          draft,
+                          activeWrestler.instanceId,
+                          ctx
+                        );
+                      }
+                    );
                   }
                 }}
               >
@@ -1135,15 +1527,41 @@ export const App: React.FC = () => {
                 AP{activeDef.crowdPleaser.isHeel ? ' · Heel' : ''})
               </button>
 
+              {!state.hasActedThisActivation &&
+                Object.values(state.wrestlers).some(
+                  (w) =>
+                    w.ownerPlayerId === state.activePlayerId &&
+                    w.activatedThisRound
+                ) && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      executeAction(
+                        { type: 'cancelActivation' },
+                        (draft) => {
+                          cancelWrestlerActivation(draft);
+                        }
+                      );
+                      resetActionState();
+                    }}
+                  >
+                    Wrestler wechseln
+                  </button>
+                )}
+
               <button
                 type="button"
                 className="btn btn-danger"
-                onClick={() =>
-                  runEngine((draft) => {
-                    endWrestlerActivation(draft, ctx);
-                    resetActionState();
-                  })
-                }
+                onClick={() => {
+                  executeAction(
+                    { type: 'endActivation' },
+                    (draft) => {
+                      endWrestlerActivation(draft, ctx);
+                    }
+                  );
+                  resetActionState();
+                }}
               >
                 Aktivierung beenden
               </button>
@@ -1157,17 +1575,24 @@ export const App: React.FC = () => {
                     key={dir}
                     type="button"
                     className="btn btn-primary"
-                    onClick={() =>
-                      runEngine((draft) => {
-                        performBounceOffRopes(
-                          draft,
-                          activeWrestler.instanceId,
-                          dir,
-                          ctx
-                        );
-                        resetActionState();
-                      })
-                    }
+                    onClick={() => {
+                      executeAction(
+                        {
+                          type: 'bounce',
+                          wrestlerId: activeWrestler.instanceId,
+                          direction: dir,
+                        },
+                        (draft) => {
+                          performBounceOffRopes(
+                            draft,
+                            activeWrestler.instanceId,
+                            dir,
+                            ctx
+                          );
+                        }
+                      );
+                      resetActionState();
+                    }}
                   >
                     {dir.toUpperCase()}
                   </button>
@@ -1207,18 +1632,26 @@ export const App: React.FC = () => {
                         key={dir}
                         type="button"
                         className="btn btn-primary"
-                        onClick={() =>
-                          runEngine((draft) => {
-                            performWrestlerAbility(
-                              draft,
-                              activeWrestler.instanceId,
-                              selectedAbility.id,
-                              ctx,
-                              { bounceDirection: dir }
-                            );
-                            resetActionState();
-                          })
-                        }
+                        onClick={() => {
+                          executeAction(
+                            {
+                              type: 'ability',
+                              wrestlerId: activeWrestler.instanceId,
+                              abilityId: selectedAbility.id,
+                              options: { bounceDirection: dir },
+                            },
+                            (draft) => {
+                              performWrestlerAbility(
+                                draft,
+                                activeWrestler.instanceId,
+                                selectedAbility.id,
+                                ctx,
+                                { bounceDirection: dir }
+                              );
+                            }
+                          );
+                          resetActionState();
+                        }}
                       >
                         {dir.toUpperCase()}
                       </button>
@@ -1227,6 +1660,8 @@ export const App: React.FC = () => {
                 )}
               </div>
             )}
+          </>
+        )}
           </>
         )}
 
@@ -1249,7 +1684,7 @@ export const App: React.FC = () => {
         <WrestlerRosterPanel
           player={state.players[0]}
           state={state}
-          definitions={WRESTLER_DEFINITIONS}
+          definitions={activeDefinitions}
           selectedWrestlerId={selectedWrestlerId}
           onSelectWrestler={handleWrestlerClick}
         />
@@ -1257,8 +1692,8 @@ export const App: React.FC = () => {
         <div className="center-stage">
           <RingBoard
             state={state}
-            ring={STARTER_RING}
-            definitions={WRESTLER_DEFINITIONS}
+            ring={activeRing}
+            definitions={activeDefinitions}
             highlightedSquares={highlightedSquares}
             targetableWrestlerIds={targetableWrestlerIds}
             climbableCorners={climbableCorners}
@@ -1267,13 +1702,29 @@ export const App: React.FC = () => {
             onWrestlerClick={handleWrestlerClick}
             onTurnbuckleClick={handleTurnbuckleClick}
           />
+          {(() => {
+            const inspectedInstance =
+              (inspectedWrestlerId
+                ? state.wrestlers[inspectedWrestlerId]
+                : null) ?? activeWrestler;
+            if (!inspectedInstance) return null;
+            const inspectedDef =
+              activeDefinitions[inspectedInstance.definitionId];
+            if (!inspectedDef) return null;
+            return (
+              <WrestlerCardPanel
+                definition={inspectedDef}
+                instance={inspectedInstance}
+              />
+            );
+          })()}
           <CombatLog entries={state.combatLog} />
         </div>
 
         <WrestlerRosterPanel
           player={state.players[1]}
           state={state}
-          definitions={WRESTLER_DEFINITIONS}
+          definitions={activeDefinitions}
           selectedWrestlerId={selectedWrestlerId}
           onSelectWrestler={handleWrestlerClick}
         />

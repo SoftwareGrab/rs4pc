@@ -110,6 +110,7 @@ export function createMatch(
     initiativeCardHolderId: null,
     activePlayerId: null,
     activeWrestlerId: null,
+    hasActedThisActivation: false,
     players,
     wrestlers,
     bonusDicePools: [],
@@ -303,6 +304,7 @@ export function nominateInitiativeWrestler(
   state.phase = 'ACTIVATION';
   state.activePlayerId = winner.id;
   state.activeWrestlerId = null;
+  state.hasActedThisActivation = false;
 
   appendLog(state, `${winner.name} wins Initiative for Round ${state.round}!`);
   return { resolved: true, winnerPlayerId: winner.id };
@@ -350,14 +352,16 @@ export function beginWrestlerActivation(
   ) {
     const nominated = state.wrestlers[player.nominatedFirstWrestlerId];
     if (nominated && nominated.inRing && !nominated.removedFromGame) {
+      const nomName = getDefinition(nominated, ctx).name;
       throw new Error(
-        `Must activate nominated wrestler ${player.nominatedFirstWrestlerId} first this round`
+        `Must activate nominated wrestler "${nomName}" first this round`
       );
     }
   }
 
   const def = getDefinition(wrestler, ctx);
   state.activeWrestlerId = wrestlerInstanceId;
+  state.hasActedThisActivation = false;
   wrestler.actionUsageThisActivation = {};
   wrestler.dirtyActionsThisActivation = 0;
 
@@ -368,18 +372,22 @@ export function beginWrestlerActivation(
   if (wrestler.counters['+AP']) {
     startAp += wrestler.counters['+AP'];
     removeCounter(wrestler, '+AP');
+    state.hasActedThisActivation = true;
   }
   if (wrestler.counters['-AP']) {
     startAp = Math.max(0, startAp - wrestler.counters['-AP']);
     removeCounter(wrestler, '-AP');
+    state.hasActedThisActivation = true;
   }
   if (wrestler.counters['+MP']) {
     startMp += wrestler.counters['+MP'];
     removeCounter(wrestler, '+MP');
+    state.hasActedThisActivation = true;
   }
   if (wrestler.counters['-MP']) {
     startMp = Math.max(0, startMp - wrestler.counters['-MP']);
     removeCounter(wrestler, '-MP');
+    state.hasActedThisActivation = true;
   }
 
   wrestler.remainingAp = startAp;
@@ -395,6 +403,7 @@ export function beginWrestlerActivation(
           eff.triggers.includes('onStartOfActivation')
         ) {
           healStamina(wrestler, eff.amount, ctx);
+          state.hasActedThisActivation = true;
           appendLog(state, `${def.name} regenerates ${eff.amount} STA.`);
         }
       }
@@ -403,6 +412,7 @@ export function beginWrestlerActivation(
 
   // Bleeding-Check (S. 21)
   if ((wrestler.counters.Bleeding ?? 0) > 0) {
+    state.hasActedThisActivation = true;
     const bleedRoll = rollCrowdDie(ctx.dice, ctx.rng);
     if (bleedRoll === 'Cheer') {
       removeCounter(wrestler, 'Bleeding');
@@ -415,6 +425,7 @@ export function beginWrestlerActivation(
 
   // KO'd Recovery-Check (S. 11)
   if (isKOd(wrestler)) {
+    state.hasActedThisActivation = true;
     const koRoll = rollCrowdDie(ctx.dice, ctx.rng);
     if (koRoll === 'Cheer') {
       healStamina(wrestler, 1, ctx);
@@ -434,6 +445,27 @@ export function beginWrestlerActivation(
     `${player.name} activates ${def.name} (${wrestler.remainingAp} AP, ${wrestler.remainingMp} MP).`
   );
   return { activationEndedImmediately: false };
+}
+
+/**
+ * Nimmt eine Aktivierung zurück, solange noch keine Aktion/Bewegung/Wurf stattgefunden hat.
+ */
+export function cancelWrestlerActivation(state: GameState): void {
+  if (state.phase !== 'ACTIVATION' || !state.activeWrestlerId) {
+    throw new Error('No active wrestler to cancel');
+  }
+  if (state.hasActedThisActivation) {
+    throw new Error(
+      'Cannot switch wrestler after performing an action or roll'
+    );
+  }
+  const active = state.wrestlers[state.activeWrestlerId];
+  if (active) {
+    active.remainingAp = 0;
+    active.remainingMp = 0;
+  }
+  state.activeWrestlerId = null;
+  state.hasActedThisActivation = false;
 }
 
 export function endWrestlerActivation(
@@ -459,9 +491,18 @@ export function endWrestlerActivation(
           m.expiresAfterActivationOfWrestlerId === active.instanceId
         )
     );
+    if (
+      active.counters.CrowdPleaser &&
+      !active.modifiers.some(
+        (m) => m.sourceWrestlerId === active.instanceId
+      )
+    ) {
+      removeCounter(active, 'CrowdPleaser');
+    }
   }
 
   state.activeWrestlerId = null;
+  state.hasActedThisActivation = false;
 
   if (checkVictoryCondition(state)) {
     return;
@@ -516,6 +557,12 @@ export function endRound(state: GameState, ctx: MatchContext): void {
     w.activatedThisRound = false;
     w.crowdPleaserAttemptedThisRound = false;
     w.modifiers = w.modifiers.filter((m) => m.duration !== 'untilEndOfRound');
+    if (
+      w.counters.CrowdPleaser &&
+      !w.modifiers.some((m) => m.sourceWrestlerId === w.instanceId)
+    ) {
+      removeCounter(w, 'CrowdPleaser');
+    }
   }
   state.bonusDicePools = state.bonusDicePools.filter(
     (p) => p.expiresAtEndOfRound > state.round

@@ -24,6 +24,8 @@ import {
   appendLog,
   applyDamage,
   cleanupBrokenBaseContactModifiers,
+  formatBeatdownSummary,
+  formatReversalSummary,
   getDefinition,
   getInRingPlacements,
   isKnockedDown,
@@ -54,6 +56,7 @@ function assertActive(state: GameState, wrestlerId: string): WrestlerInstance {
   if (!w || !w.inRing || w.removedFromGame) {
     throw new Error(`Wrestler ${wrestlerId} is not in ring`);
   }
+  state.hasActedThisActivation = true;
   return w;
 }
 
@@ -104,7 +107,7 @@ export function performCrowdPleaser(
       }
       appendLog(
         state,
-        `${def.name} (Heel) triggers Crowd Pleaser "${cp.name}" on Boo!`
+        `${def.name} (Heel) triggers Crowd Pleaser "${cp.name}" on Boo! -> ${cp.description}`
       );
       return { activated: true, rolled: roll };
     }
@@ -126,7 +129,7 @@ export function performCrowdPleaser(
     }
     appendLog(
       state,
-      `${def.name} triggers Crowd Pleaser "${cp.name}" on Cheer!`
+      `${def.name} triggers Crowd Pleaser "${cp.name}" on Cheer! -> ${cp.description}`
     );
     return { activated: true, rolled: roll };
   }
@@ -244,9 +247,11 @@ export function performWrestlerAbility(
           applySpecialEffect(state, wrestler, target, eff, ctx);
         }
       }
+      const swingInfo =
+        swing.kind === 'beatdown' ? ` [${formatBeatdownSummary(swing)}]` : '';
       appendLog(
         state,
-        `${def.name} hits ${getDefinition(target, ctx).name} with ${ability.name} (${attRoll.total} vs ${defRoll.total}) -> ${dmg} DMG!`
+        `${def.name} hits ${getDefinition(target, ctx).name} with ${ability.name} (${attRoll.total} vs ${defRoll.total}) -> ${dmg} DMG!${swingInfo}`
       );
       checkVictoryCondition(state);
       return { executed: true, hit: true };
@@ -264,7 +269,10 @@ export function performWrestlerAbility(
           ctx
         );
       }
-      appendLog(state, `${def.name}'s ${ability.name} was REVERSED!`);
+      appendLog(
+        state,
+        `${def.name}'s ${ability.name} (${attRoll.total} vs ${defRoll.total}) -> ${formatReversalSummary(swing)}`
+      );
       endWrestlerActivation(state, ctx);
     } else {
       appendLog(
